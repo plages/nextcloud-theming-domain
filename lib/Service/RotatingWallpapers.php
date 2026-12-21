@@ -9,66 +9,68 @@ declare(strict_types=1);
 
 namespace OCA\ThemingDomain\Service;
 
-use OCP\App\IAppManager;
-use OCP\IURLGenerator;
-use Psr\Container\ContainerInterface;
-use Psr\Log\LoggerInterface;
+use OCP\IConfig;
 
 /**
- * The only place that knows about the code of the Rotating Wallpapers app
+ * Reads the wallpapers of the Rotating Wallpapers app, to import them
  *
- * That app is optional, so nothing in here may fail when it is missing or changed.
+ * That app stores its files directly in the data directory, outside of the file cache,
+ * so they are read from there. Only reads, and works without that app being installed.
  */
 class RotatingWallpapers {
-	public const APP_ID = 'rotatingwallpapers';
-
-	private const STATE_SERVICE = 'OCA\RotatingWallpapers\Service\WallpaperStateService';
-
-	/** @var list<string>|null */
-	private ?array $images = null;
+	private const APP_ID = 'rotatingwallpapers';
+	private const INTERVALS = [
+		'every10sec' => 10,
+		'every5min' => 300,
+		'every30min' => 1800,
+		'every1h' => 3600,
+		'every3h' => 10800,
+		'daily' => 86400,
+	];
 
 	public function __construct(
-		private readonly IAppManager $appManager,
-		private readonly ContainerInterface $container,
-		private readonly IURLGenerator $urlGenerator,
-		private readonly LoggerInterface $logger,
+		private readonly IConfig $config,
 	) {
 	}
 
-	public function isEnabled(): bool {
-		return $this->appManager->isEnabledForAnyone(self::APP_ID);
-	}
-
 	/**
-	 * Get the file names of all uploaded wallpapers
-	 *
-	 * @return list<string>
+	 * @return array<string, string> id => path of the rotating wallpapers
 	 */
 	public function getImages(): array {
-		return $this->images ??= $this->loadImages();
-	}
+		$dir = $this->getBasePath() . '/wallpapers';
+		$images = [];
+		foreach (is_dir($dir) ? (scandir($dir) ?: []) : [] as $file) {
+			if (ImageLibrary::isValidId($file) && is_file("$dir/$file")) {
+				$images[$file] = "$dir/$file";
+			}
+		}
 
-	public function getImageUrl(string $image): string {
-		return $this->urlGenerator->linkToRoute(
-			self::APP_ID . '.wallpaper.serveWallpaper',
-			['filename' => $image],
-		);
+		return $images;
 	}
 
 	/**
-	 * @return list<string>
+	 * Get the path of the wallpaper for guests
 	 */
-	private function loadImages(): array {
-		if (!$this->isEnabled()) {
-			return [];
-		}
+	public function getPublicImage(): ?string {
+		$path = $this->getBasePath() . '/publicWallpaper.png';
 
-		try {
-			$images = $this->container->get(self::STATE_SERVICE)->getImageList();
-			return array_values(array_filter($images, is_string(...)));
-		} catch (\Throwable $e) {
-			$this->logger->warning('Could not get the images of the Rotating Wallpapers app', ['exception' => $e]);
-			return [];
-		}
+		return is_file($path) ? $path : null;
+	}
+
+	/**
+	 * Get the rotation interval in seconds
+	 */
+	public function getInterval(): int {
+		$config = @file_get_contents($this->getBasePath() . '/config.json');
+		$mode = $config !== false ? (json_decode($config, true)['rotationMode'] ?? null) : null;
+
+		return is_string($mode) ? (self::INTERVALS[$mode] ?? 3600) : 3600;
+	}
+
+	private function getBasePath(): string {
+		$dataDir = rtrim((string)$this->config->getSystemValue('datadirectory', ''), '/');
+		$instanceId = (string)$this->config->getSystemValue('instanceid', '');
+
+		return "$dataDir/appdata_$instanceId/" . self::APP_ID;
 	}
 }

@@ -3,14 +3,15 @@
 declare(strict_types=1);
 
 /**
- * SPDX-FileCopyrightText: 2024 Michael Epstein <mepstein@live.cl>
+ * SPDX-FileCopyrightText: 2026 Domain Theming contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
 namespace OCA\ThemingDomain\Listeners;
 
 use OCA\ThemingDomain\AppInfo\Application;
-use OCA\ThemingDomain\ThemingDomain;
+use OCA\ThemingDomain\Service\Domains;
+use OCA\ThemingDomain\Service\ThemeService;
 use OCP\AppFramework\Http\Events\BeforeLoginTemplateRenderedEvent;
 use OCP\AppFramework\Http\Events\BeforeTemplateRenderedEvent;
 use OCP\EventDispatcher\Event;
@@ -23,7 +24,8 @@ use OCP\Util;
  */
 class ThemingDomainListener implements IEventListener {
 	public function __construct(
-		private readonly ThemingDomain $themingDomain,
+		private readonly Domains $domains,
+		private readonly ThemeService $themeService,
 		private readonly IURLGenerator $urlGenerator,
 	) {
 	}
@@ -34,17 +36,17 @@ class ThemingDomainListener implements IEventListener {
 			return;
 		}
 
-		$data = $this->themingDomain->getData();
-		if ($data === []) {
+		$css = $this->themeService->getCss($this->domains->getCurrent());
+		if ($css === '') {
 			return;
 		}
 
-		$version = $data['version'] ?? 0;
+		// The name changes with the content, so browsers get changes at once
 		Util::addHeader('link', [
 			'rel' => 'stylesheet',
 			'href' => $this->urlGenerator->linkToRoute(
 				Application::APP_ID . '.ThemingDomain.getStylesheet',
-				['name' => md5($this->themingDomain->getHost() . $version)],
+				['name' => md5($css)],
 			),
 		]);
 	}

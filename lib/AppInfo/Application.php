@@ -28,9 +28,9 @@ class Application extends App implements IBootstrap {
 	#[\Override]
 	public function register(IRegistrationContext $context): void {
 		$context->registerEventListener(BeforeLoginTemplateRenderedEvent::class, ThemingDomainListener::class);
-		$context->registerEventListener(BeforeLoginTemplateRenderedEvent::class, WallpaperListener::class, WallpaperListener::PRIORITY);
+		$context->registerEventListener(BeforeLoginTemplateRenderedEvent::class, WallpaperListener::class);
 		$context->registerEventListener(BeforeTemplateRenderedEvent::class, ThemingDomainListener::class);
-		$context->registerEventListener(BeforeTemplateRenderedEvent::class, WallpaperListener::class, WallpaperListener::PRIORITY);
+		$context->registerEventListener(BeforeTemplateRenderedEvent::class, WallpaperListener::class);
 	}
 
 	#[\Override]

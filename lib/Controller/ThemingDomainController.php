@@ -3,13 +3,14 @@
 declare(strict_types=1);
 
 /**
- * SPDX-FileCopyrightText: 2024 Michael Epstein <mepstein@live.cl>
+ * SPDX-FileCopyrightText: 2026 Domain Theming contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
 namespace OCA\ThemingDomain\Controller;
 
-use OCA\ThemingDomain\ThemingDomain;
+use OCA\ThemingDomain\Service\Domains;
+use OCA\ThemingDomain\Service\ThemeService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
@@ -25,7 +26,8 @@ class ThemingDomainController extends Controller {
 	public function __construct(
 		string $appName,
 		IRequest $request,
-		private readonly ThemingDomain $themingDomain,
+		private readonly Domains $domains,
+		private readonly ThemeService $themeService,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -45,7 +47,7 @@ class ThemingDomainController extends Controller {
 	#[FrontpageRoute(verb: 'GET', url: '/css/{name}.css')]
 	public function getStylesheet(): DataDisplayResponse {
 		$response = new DataDisplayResponse(
-			$this->themingDomain->getCss(),
+			$this->themeService->getCss($this->domains->getCurrent()),
 			Http::STATUS_OK,
 			['Content-Type' => 'text/css'],
 		);

@@ -1,3 +1,10 @@
+## 35.2.0
+
+- Wallpapers are now part of this app: it has its own wallpaper library and no longer needs the Rotating Wallpapers app. When you upgrade, its wallpapers and settings are imported. Afterwards you can remove Rotating Wallpapers.
+- Colors, CSS variables and additional CSS can be set per domain on the settings page. The configuration file keeps working and wins where both set something.
+- **All other domains** sets the theme and wallpapers of all domains without their own settings, also in the configuration file with the key `*`.
+- The address of the stylesheet changes with its content, so `version` in the configuration file is no longer needed.
+
 ## 35.1.1
 
 - Wallpapers can also change every 15 seconds, every 30 seconds or every minute.

@@ -10,12 +10,12 @@ declare(strict_types=1);
 namespace OCA\ThemingDomain\Listeners;
 
 use OCA\ThemingDomain\AppInfo\Application;
-use OCA\ThemingDomain\Service\RotatingWallpapers;
+use OCA\ThemingDomain\Service\Domains;
 use OCA\ThemingDomain\Service\WallpaperService;
-use OCA\ThemingDomain\ThemingDomain;
 use OCP\AppFramework\Http\Events\BeforeLoginTemplateRenderedEvent;
 use OCP\AppFramework\Http\Events\BeforeTemplateRenderedEvent;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\AppFramework\Services\IInitialState;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\IURLGenerator;
@@ -23,33 +23,29 @@ use OCP\IUserSession;
 use OCP\Util;
 
 /**
- * Makes the Rotating Wallpapers app show the wallpapers of the domain
- *
- * The script of that app reads the URLs of the image and of the rotation state from the first
- * matching <meta> tags. This listener has a higher priority than the one of that app, so its
- * tags come first.
+ * Shows the wallpaper of the domain
  *
  * @template-implements IEventListener<BeforeLoginTemplateRenderedEvent|BeforeTemplateRenderedEvent>
  */
 class WallpaperListener implements IEventListener {
-	public const PRIORITY = 10;
+	/** The layers of the Rotating Wallpapers app, in case it is still enabled */
+	private const OTHER_LAYERS = '#rotatingwallpapers-bg-a,#rotatingwallpapers-bg-b';
 
-	/** The elements the script of Rotating Wallpapers uses to fade between images */
-	private const LAYERS = '#rotatingwallpapers-bg-a,#rotatingwallpapers-bg-b';
+	private bool $added = false;
 
 	public function __construct(
-		private readonly ThemingDomain $themingDomain,
+		private readonly Domains $domains,
 		private readonly WallpaperService $wallpaperService,
-		private readonly RotatingWallpapers $rotatingWallpapers,
-		private readonly IURLGenerator $urlGenerator,
 		private readonly IUserSession $userSession,
+		private readonly IURLGenerator $urlGenerator,
+		private readonly IInitialState $initialState,
 	) {
 	}
 
 	#[\Override]
 	public function handle(Event $event): void {
 		if ($event instanceof BeforeTemplateRenderedEvent) {
-			// These are the pages Rotating Wallpapers handles
+			// Pages of apps and the login and guest pages, not public shares or errors
 			$renderAs = $event->getResponse()->getRenderAs();
 			if ($renderAs !== TemplateResponse::RENDER_AS_USER && $renderAs !== TemplateResponse::RENDER_AS_GUEST) {
 				return;
@@ -57,45 +53,36 @@ class WallpaperListener implements IEventListener {
 		} elseif (!$event instanceof BeforeLoginTemplateRenderedEvent) {
 			return;
 		}
-
-		if (!$this->rotatingWallpapers->isEnabled()) {
+		if ($this->added) {
 			return;
 		}
 
-		$host = $this->themingDomain->getHost();
-		if ($this->wallpaperService->getSettings($host)['mode'] === WallpaperService::MODE_NONE) {
-			$this->addThemeBackground();
+		$current = $this->wallpaperService->getCurrent($this->domains->getCurrent(), !$this->userSession->isLoggedIn());
+		if ($current === null) {
+			return;
+		}
+		$this->added = true;
+
+		if ($current['image'] === null) {
+			Util::addHeader('style', [], 'html body,' . self::OTHER_LAYERS . '{'
+				. 'background-color:var(--color-background-plain) !important;'
+				. 'background-image:var(--image-background) !important}');
 			return;
 		}
 
-		$current = $this->wallpaperService->getCurrent($host, !$this->userSession->isLoggedIn());
-		if ($current !== null) {
-			$this->addWallpaper($this->rotatingWallpapers->getImageUrl($current['image']));
+		$imageUrl = $this->urlGenerator->linkToRoute(Application::APP_ID . '.Wallpaper.image', ['id' => $current['image']]);
+		// The URL needs no quotes: ids only have safe characters, and addHeader() would escape quotes
+		Util::addHeader('style', [], 'html body{background-image:url(' . $imageUrl . ') !important;'
+			. 'background-size:cover !important;background-position:center !important}'
+			. self::OTHER_LAYERS . '{display:none !important}');
+
+		$this->initialState->provideInitialState('wallpaper', [
+			'imageUrl' => $imageUrl,
+			'validUntil' => $current['validUntil'],
+			'stateUrl' => $this->urlGenerator->linkToRoute(Application::APP_ID . '.Wallpaper.state'),
+		]);
+		if ($current['validUntil'] !== 0) {
+			Util::addScript(Application::APP_ID, Application::APP_ID . '-wallpaper');
 		}
-	}
-
-	private function addWallpaper(string $imageUrl): void {
-		$this->addMeta($imageUrl);
-		// "html body" is more specific than the selector Rotating Wallpapers uses.
-		// The URL has no quotes because addHeader() would escape them, special characters are already encoded.
-		Util::addHeader('style', [], 'html body{background-image:url(' . $imageUrl . ') !important}');
-	}
-
-	private function addThemeBackground(): void {
-		$this->addMeta('data:,');
-		Util::addHeader('style', [], 'html body,' . self::LAYERS . '{'
-			. 'background-color:var(--color-background-plain) !important;'
-			. 'background-image:var(--image-background) !important}');
-	}
-
-	private function addMeta(string $imageUrl): void {
-		Util::addHeader('meta', [
-			'name' => 'rotatingwallpapers-bg-url',
-			'content' => $imageUrl,
-		]);
-		Util::addHeader('meta', [
-			'name' => 'rotatingwallpapers-state-url',
-			'content' => $this->urlGenerator->linkToRoute(Application::APP_ID . '.Wallpaper.state'),
-		]);
 	}
 }

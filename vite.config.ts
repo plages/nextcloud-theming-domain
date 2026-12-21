@@ -7,8 +7,9 @@ import { createAppConfig } from '@nextcloud/vite-config'
 
 export default createAppConfig({
 	admin: 'src/admin.ts',
+	wallpaper: 'src/wallpaper.ts',
 }, {
 	// The css folder is for the CSS files of the administrator, so put our CSS in the script
-	inlineCSS: true,
+	inlineCSS: { relativeCSSInjection: true },
 	extractLicenseInformation: true,
 })

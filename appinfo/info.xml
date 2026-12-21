@@ -10,8 +10,9 @@
 	<summary>Customizes the appearance of Nextcloud according to the trusted domain from which it is being accessed.</summary>
 	<description><![CDATA[Customizes the appearance of Nextcloud according to the trusted domain from which it is being accessed.
 
-Together with the Rotating Wallpapers app, every domain can have its own rotating wallpapers.]]></description>
-	<version>35.1.1</version>
+- Colors, CSS and rotating wallpapers per domain, on the settings page or in a config file.
+- Takes over the wallpapers of the Rotating Wallpapers app.]]></description>
+	<version>35.2.0</version>
 	<licence>agpl</licence>
 	<author mail="mepstein@live.cl" homepage="https://github.com/mediabox-cl">Michael Epstein</author>
 	<namespace>ThemingDomain</namespace>
@@ -27,6 +28,14 @@ Together with the Rotating Wallpapers app, every domain can have its own rotatin
 		<php min-version="8.2" max-version="8.5"/>
 		<nextcloud min-version="33" max-version="35"/>
 	</dependencies>
+	<repair-steps>
+		<post-migration>
+			<step>OCA\ThemingDomain\Migration\ImportRotatingWallpapers</step>
+		</post-migration>
+		<install>
+			<step>OCA\ThemingDomain\Migration\ImportRotatingWallpapers</step>
+		</install>
+	</repair-steps>
 	<settings>
 		<admin>OCA\ThemingDomain\Settings\Admin</admin>
 	</settings>

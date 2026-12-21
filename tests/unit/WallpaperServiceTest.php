@@ -9,60 +9,47 @@ declare(strict_types=1);
 
 namespace OCA\ThemingDomain\Tests\unit;
 
-use OCA\ThemingDomain\Service\RotatingWallpapers;
+use OCA\ThemingDomain\Service\ImageLibrary;
 use OCA\ThemingDomain\Service\WallpaperService;
-use OCP\AppFramework\Services\IAppConfig;
 use OCP\AppFramework\Utility\ITimeFactory;
-use OCP\IConfig;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\TestCase;
 
 class WallpaperServiceTest extends TestCase {
-	private array $stored = [];
 	private WallpaperService $service;
 
 	protected function setUp(): void {
-		$appConfig = $this->createStub(IAppConfig::class);
-		$appConfig->method('getAppValueArray')->willReturnCallback(fn (): array => $this->stored);
-		$appConfig->method('setAppValueArray')->willReturnCallback(function (string $key, array $value): bool {
-			$this->stored = $value;
-			return true;
-		});
+		$this->system = ['trusted_domains' => ['one.example', 'two.example']];
 
-		$config = $this->createStub(IConfig::class);
-		$config->method('getSystemValue')->willReturnMap([
-			['trusted_domains', [], ['one.example', '*.example', 'two.example:8443']],
-			['theming_domain', [], ['one.example' => [], 'three.example' => []]],
-		]);
-
-		$wallpapers = $this->createStub(RotatingWallpapers::class);
-		$wallpapers->method('getImages')->willReturn(['a.jpg', 'b.jpg', 'c.jpg']);
+		$library = $this->createStub(ImageLibrary::class);
+		$library->method('getIds')->willReturn(['a.jpg', 'b.jpg', 'c.jpg']);
 
 		$time = $this->createStub(ITimeFactory::class);
 		$time->method('getTime')->willReturn(100000);
 
-		$this->service = new WallpaperService($appConfig, $config, $wallpapers, $time);
+		$this->service = new WallpaperService($this->appConfig(), $this->domains(), $library, $time);
 	}
 
-	public function testGetDomains(): void {
-		$this->assertSame(['one.example', 'two.example:8443', 'three.example'], $this->service->getDomains());
-	}
-
-	public function testDomainsAreGlobalByDefault(): void {
-		$this->assertSame('global', $this->service->getSettings('one.example')['mode']);
+	public function testNothingByDefault(): void {
 		$this->assertNull($this->service->getCurrent('one.example', false));
+		$this->assertNull($this->service->getCurrent('*', false));
+	}
+
+	public function testDomainsUseOtherDomainsByDefault(): void {
+		$this->service->setSettings('*', 'selection', ['c.jpg'], '', 60);
+
+		$this->assertSame(['image' => 'c.jpg', 'validUntil' => 0], $this->service->getCurrent('one.example', false));
 	}
 
 	public function testDomainsAreIndependent(): void {
+		$this->service->setSettings('*', 'selection', ['c.jpg'], '', 60);
 		$this->service->setSettings('one.example', 'selection', ['a.jpg'], '', 60);
-		$this->service->setSettings('two.example:8443', 'selection', ['b.jpg'], '', 60);
+		$this->service->setSettings('two.example', 'none', [], '', 60);
 
 		$this->assertSame(['image' => 'a.jpg', 'validUntil' => 0], $this->service->getCurrent('one.example', false));
-		$this->assertSame(['image' => 'b.jpg', 'validUntil' => 0], $this->service->getCurrent('two.example:8443', false));
-		$this->assertNull($this->service->getCurrent('three.example', false));
+		$this->assertSame(['image' => null, 'validUntil' => 0], $this->service->getCurrent('two.example', false));
 	}
 
-	public function testGuestImage(): void {
+	public function testRotationAndGuestImage(): void {
 		$this->service->setSettings('one.example', 'selection', ['a.jpg', 'b.jpg'], 'c.jpg', 60);
 
 		$this->assertSame(['image' => 'c.jpg', 'validUntil' => 0], $this->service->getCurrent('one.example', true));
@@ -71,24 +58,38 @@ class WallpaperServiceTest extends TestCase {
 		$this->assertSame(100020, $current['validUntil']);
 	}
 
-	public function testUnknownImagesAreNotSaved(): void {
-		$this->service->setSettings('one.example', 'selection', ['a.jpg', '../config.php'], 'deleted.jpg', 60);
+	public function testEmptySelectionUsesOtherDomains(): void {
+		$this->service->setSettings('*', 'none', [], '', 60);
+		$this->service->setSettings('one.example', 'selection', [], '', 60);
 
-		$this->assertSame(['a.jpg'], $this->stored['one.example']['images']);
-		$this->assertSame('', $this->stored['one.example']['guestImage']);
+		$this->assertSame(['image' => null, 'validUntil' => 0], $this->service->getCurrent('one.example', false));
 	}
 
 	public function testDeletedImagesAreIgnored(): void {
-		$this->stored = ['one.example' => ['mode' => 'selection', 'images' => ['deleted.jpg'], 'guestImage' => 'deleted.jpg', 'interval' => 60]];
+		$this->stored['wallpapers'] = ['one.example' => ['mode' => 'selection', 'images' => ['deleted.jpg'], 'guestImage' => 'deleted.jpg', 'interval' => 60]];
 
 		$this->assertNull($this->service->getCurrent('one.example', true));
+		$this->assertSame(['mode' => 'selection', 'images' => [], 'guestImage' => '', 'interval' => 60], $this->service->getSettings('one.example'));
+	}
+
+	public function testSettingsOfVersion351(): void {
+		$this->stored['wallpapers'] = ['one.example' => ['mode' => 'global', 'images' => [], 'guestImage' => '', 'interval' => 0]];
+
+		$this->assertSame(['mode' => 'default', 'images' => [], 'guestImage' => '', 'interval' => 10], $this->service->getSettings('one.example'));
+	}
+
+	public function testUnknownImagesAreNotSaved(): void {
+		$this->service->setSettings('one.example', 'selection', ['a.jpg', '../config.php'], 'deleted.jpg', 60);
+
+		$this->assertSame(['a.jpg'], $this->stored['wallpapers']['one.example']['images']);
+		$this->assertSame('', $this->stored['wallpapers']['one.example']['guestImage']);
 	}
 
 	public static function invalidSettings(): array {
 		return [
 			'unknown domain' => ['other.example', 'selection', 60],
-			'unknown mode' => ['one.example', 'other', 60],
-			'zero interval' => ['one.example', 'selection', 0],
+			'unknown mode' => ['one.example', 'global', 60],
+			'short interval' => ['one.example', 'selection', 9],
 			'long interval' => ['one.example', 'selection', 604801],
 		];
 	}
