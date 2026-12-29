@@ -18,6 +18,7 @@ use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
+use OCP\IConfig;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
 use OCP\Util;
@@ -39,6 +40,7 @@ class WallpaperListener implements IEventListener {
 		private readonly IUserSession $userSession,
 		private readonly IURLGenerator $urlGenerator,
 		private readonly IInitialState $initialState,
+		private readonly IConfig $config,
 	) {
 	}
 
@@ -78,10 +80,13 @@ class WallpaperListener implements IEventListener {
 
 		$this->initialState->provideInitialState('wallpaper', [
 			'imageUrl' => $imageUrl,
-			'validUntil' => $current['validUntil'],
+			'validFor' => $current['validFor'],
 			'stateUrl' => $this->urlGenerator->linkToRoute(Application::APP_ID . '.Wallpaper.state'),
 		]);
-		if ($current['validUntil'] !== 0) {
+		// The script asks the server for the next image. That would keep sessions alive, which some administrators
+		// do not want. Without it the image changes when a page is loaded.
+		if ($current['validFor'] !== 0
+			&& (!$this->userSession->isLoggedIn() || $this->config->getSystemValueBool('session_keepalive', true))) {
 			Util::addScript(Application::APP_ID, Application::APP_ID . '-wallpaper');
 		}
 	}

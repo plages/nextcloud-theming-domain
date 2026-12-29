@@ -7,10 +7,11 @@ import { loadState } from '@nextcloud/initial-state'
 
 interface State {
 	imageUrl: string | null
-	validUntil: number
+	/** Seconds until the wallpaper changes, 0 if it never does */
+	validFor: number
 }
 
-const { imageUrl, validUntil, stateUrl } = loadState<State & { stateUrl: string }>('theming_domain', 'wallpaper')
+const { imageUrl, validFor, stateUrl } = loadState<State & { stateUrl: string }>('theming_domain', 'wallpaper')
 
 // Two layers behind the page, the new image fades in on top of the old one
 const layers = [0, 1].map((index) => {
@@ -28,18 +29,29 @@ style.textContent = `.theming-domain-wallpaper {
 	pointer-events: none;
 	background: var(--color-background-plain) center / cover no-repeat;
 	transition: opacity 1s ease-in-out;
-}
-@media (prefers-reduced-motion: reduce) {
-	.theming-domain-wallpaper { transition: none; }
 }`
 document.head.append(style)
 
+// For these users the wallpaper only changes when a page is loaded
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+reducedMotion.addEventListener('change', () => schedule())
+
 let front = 0
 let current = imageUrl
-let expires = validUntil
+let expires = getExpiry(validFor)
 let timer: number | undefined
 
 layers[0]!.style.backgroundImage = `url("${imageUrl}")`
+
+/**
+ * Get the time to ask for the next wallpaper, on the clock of this device
+ *
+ * @param seconds Seconds until the wallpaper changes, 0 if it never does
+ */
+function getExpiry(seconds: number) {
+	// A little later so the server has moved on as well, and not all visitors at the same moment
+	return seconds > 0 ? Date.now() + seconds * 1000 + 500 + Math.random() * 1500 : 0
+}
 
 /**
  * Fade to an image once it is loaded
@@ -73,12 +85,15 @@ function show(url: string | null) {
 async function update() {
 	try {
 		const response = await fetch(stateUrl, { headers: { Accept: 'application/json' } })
+		if (!response.ok) {
+			throw new Error(response.statusText)
+		}
 		const state = await response.json() as State
 		show(state.imageUrl)
-		expires = state.validUntil
+		expires = getExpiry(state.validFor)
 	} catch {
 		// Try again in a minute
-		expires = Date.now() / 1000 + 60
+		expires = getExpiry(60)
 	}
 	schedule()
 }
@@ -88,15 +103,14 @@ async function update() {
  */
 function schedule() {
 	window.clearTimeout(timer)
-	if (expires === 0 || document.hidden) {
+	if (expires === 0 || document.hidden || reducedMotion.matches) {
 		return
 	}
-	// A little later, so the server has moved on as well
-	timer = window.setTimeout(update, Math.max(1000, expires * 1000 - Date.now() + 500))
+	timer = window.setTimeout(update, Math.max(1000, expires - Date.now()))
 }
 
 document.addEventListener('visibilitychange', () => {
-	if (!document.hidden && expires !== 0 && expires * 1000 <= Date.now()) {
+	if (!document.hidden && !reducedMotion.matches && expires !== 0 && expires <= Date.now()) {
 		update()
 	} else {
 		schedule()

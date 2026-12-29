@@ -19,9 +19,9 @@ use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\NoTwoFactorRequired;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\Attribute\PublicPage;
-use OCP\AppFramework\Http\FileDisplayResponse;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\NotFoundResponse;
+use OCP\AppFramework\Http\StreamResponse;
 use OCP\IRequest;
 use OCP\IUserSession;
 
@@ -43,7 +43,7 @@ class WallpaperController extends Controller {
 	 *
 	 * @NoTwoFactorRequired Nextcloud 33 does not have the attribute yet
 	 *
-	 * @return JSONResponse<Http::STATUS_OK, array{imageUrl: string|null, validUntil: int}, array{}>
+	 * @return JSONResponse<Http::STATUS_OK, array{imageUrl: string|null, validFor: int}, array{}>
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
@@ -55,30 +55,36 @@ class WallpaperController extends Controller {
 
 		return new JSONResponse([
 			'imageUrl' => $image !== null ? $this->library->getUrl($image) : null,
-			'validUntil' => $current['validUntil'] ?? 0,
+			'validFor' => $current['validFor'] ?? 0,
 		]);
 	}
 
 	/**
 	 * Get a wallpaper
 	 *
-	 * Images never change, a new image gets a new id.
+	 * Images never change, a new image gets a new id. They are streamed, as FileDisplayResponse
+	 * loads the whole file into memory before Nextcloud 35.
 	 *
 	 * @NoTwoFactorRequired Nextcloud 33 does not have the attribute yet
 	 *
-	 * @return FileDisplayResponse<Http::STATUS_OK, array{Content-Type: string}>|NotFoundResponse<Http::STATUS_NOT_FOUND, array{}>
+	 * @return StreamResponse<Http::STATUS_OK, array{Content-Type: string, Content-Length: numeric-string}>|NotFoundResponse<Http::STATUS_NOT_FOUND, array{}>
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
 	#[NoTwoFactorRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/wallpaper/{id}')]
-	public function image(string $id): FileDisplayResponse|NotFoundResponse {
+	public function image(string $id): StreamResponse|NotFoundResponse {
 		$file = $this->library->getFile($id);
-		if ($file === null) {
+		$content = $file?->read();
+		if ($file === null || !is_resource($content)) {
 			return new NotFoundResponse();
 		}
 
-		$response = new FileDisplayResponse($file, Http::STATUS_OK, ['Content-Type' => $this->library->getMimeType($id)]);
+		$response = new StreamResponse($content, Http::STATUS_OK, [
+			'Content-Type' => $this->library->getMimeType($id),
+			'Content-Length' => (string)$file->getSize(),
+		]);
+		$response->setETag($file->getETag());
 		$response->cacheFor(31536000, true, true);
 		return $response;
 	}

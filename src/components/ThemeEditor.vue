@@ -22,6 +22,9 @@ const emit = defineEmits<{
 	saved: [theme: Theme]
 }>()
 
+// Vue escapes the text already
+const plain = { escape: false }
+
 const placeholder = '#header {\n\tbackground-color: #00679e;\n}'
 
 const rows = ref(Object.entries(props.domain.theme.variables).map(([name, value]) => ({ name, value })))
@@ -29,9 +32,7 @@ const css = ref(props.domain.theme.css)
 const status = ref<'' | 'saving' | 'saved' | 'error'>('')
 const error = ref('')
 
-const fileVariables = computed(() => Object.entries(props.domain.fileTheme?.variables ?? {})
-	.filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
-const fileCss = computed(() => typeof props.domain.fileTheme?.css === 'string' ? props.domain.fileTheme.css : '')
+const fileVariables = computed(() => Object.entries(props.domain.fileTheme?.variables ?? {}))
 
 const examples = [
 	['--color-primary-element', '#00679e'],
@@ -82,7 +83,10 @@ async function save() {
 			<li v-for="(row, index) in rows" :key="index">
 				<NcTextField v-model="row.name" :label="t('theming_domain', 'Variable')" />
 				<NcTextField v-model="row.value" :label="t('theming_domain', 'Value')" />
-				<NcButton variant="tertiary" @click="rows.splice(index, 1)">
+				<NcButton
+					variant="tertiary"
+					:aria-label="t('theming_domain', 'Remove {name}', { name: row.name }, plain)"
+					@click="rows.splice(index, 1)">
 					{{ t('theming_domain', 'Remove') }}
 				</NcButton>
 			</li>
@@ -105,9 +109,15 @@ async function save() {
 					<code>{{ name }}: {{ value }}</code>
 				</li>
 			</ul>
-			<p v-if="fileCss">
-				{{ t('theming_domain', 'CSS file: {file}', { file: fileCss }) }}
+			<p v-if="domain.fileTheme.css">
+				{{ t('theming_domain', 'CSS file: {file}', { file: domain.fileTheme.css }, plain) }}
 			</p>
+		</NcNoteCard>
+		<NcNoteCard v-if="domain.fileTheme?.cssState === 'old'" type="warning">
+			{{ t('theming_domain', 'This CSS file is in the folder of this app, which updates replace. Move it to the config folder of Nextcloud and change its path in theming.domain.config.php. If the file is gone, the app uses the copy from the last upgrade.') }}
+		</NcNoteCard>
+		<NcNoteCard v-if="domain.fileTheme?.cssState === 'missing'" type="warning">
+			{{ t('theming_domain', 'This CSS file does not exist or its name does not end with .css.') }}
 		</NcNoteCard>
 
 		<NcNoteCard v-if="status === 'error'" type="error">

@@ -9,8 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\ThemingDomain\Service;
 
-use OCP\AppFramework\Services\IAppConfig;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IL10N;
 
 /**
  * The wallpaper settings per domain
@@ -31,26 +31,26 @@ class WallpaperService {
 	public const MIN_INTERVAL = 10;
 	public const MAX_INTERVAL = 604800;
 
-	private const CONFIG_KEY = 'wallpapers';
 	private const DEFAULT_INTERVAL = 3600;
 
 	public function __construct(
-		private readonly IAppConfig $appConfig,
+		private readonly SettingsStore $store,
 		private readonly Domains $domains,
 		private readonly ImageLibrary $library,
 		private readonly ITimeFactory $time,
+		private readonly IL10N $l10n,
 	) {
 	}
 
 	public function hasSettings(string $domain): bool {
-		return isset($this->appConfig->getAppValueArray(self::CONFIG_KEY, lazy: true)[$domain]);
+		return $this->store->get(SettingsStore::WALLPAPERS, $domain) !== null;
 	}
 
 	/**
 	 * @return WallpaperSettings
 	 */
 	public function getSettings(string $domain): array {
-		$settings = $this->appConfig->getAppValueArray(self::CONFIG_KEY, lazy: true)[$domain] ?? [];
+		$settings = $this->store->get(SettingsStore::WALLPAPERS, $domain) ?? [];
 		$mode = (string)($settings['mode'] ?? self::MODE_DEFAULT);
 		// Without the images that have been deleted since
 		$available = $this->library->getIds();
@@ -72,30 +72,28 @@ class WallpaperService {
 	public function setSettings(string $domain, string $mode, array $images, string $guestImage, int $interval): void {
 		$this->domains->validate($domain);
 		if (!in_array($mode, self::MODES, true)) {
-			throw new \InvalidArgumentException('Unknown mode');
+			throw new \InvalidArgumentException($this->l10n->t('Unknown mode'));
 		}
 		if ($interval < self::MIN_INTERVAL || $interval > self::MAX_INTERVAL) {
-			throw new \InvalidArgumentException('Invalid interval');
+			throw new \InvalidArgumentException($this->l10n->t('Invalid interval'));
 		}
 
 		$available = $this->library->getIds();
-		$all = $this->appConfig->getAppValueArray(self::CONFIG_KEY, lazy: true);
-		$all[$domain] = [
+		$this->store->set(SettingsStore::WALLPAPERS, $domain, [
 			'mode' => $mode,
 			'images' => array_values(array_intersect($available, $images)),
 			'guestImage' => in_array($guestImage, $available, true) ? $guestImage : '',
 			'interval' => $interval,
-		];
-		$this->appConfig->setAppValueArray(self::CONFIG_KEY, $all, lazy: true);
+		]);
 	}
 
 	/**
 	 * Get the wallpaper to show now
 	 *
-	 * @return array{image: string|null, validUntil: int}|null
-	 *                                                         image: null to show the background of the theme,
-	 *                                                         validUntil: 0 if the image does not change,
-	 *                                                         null if this app does not change the background
+	 * @return array{image: string|null, validFor: int}|null
+	 *                                                       image: null to show the background of the theme,
+	 *                                                       validFor: seconds until it changes, 0 if it never does,
+	 *                                                       null if this app does not change the background
 	 */
 	public function getCurrent(string $domain, bool $isGuest): ?array {
 		$settings = $this->getSettings($domain);
@@ -110,16 +108,20 @@ class WallpaperService {
 		}
 
 		if ($settings['mode'] === self::MODE_NONE) {
-			return ['image' => null, 'validUntil' => 0];
+			return ['image' => null, 'validFor' => 0];
 		}
 
 		if ($isGuest && in_array($settings['guestImage'], $available, true)) {
-			return ['image' => $settings['guestImage'], 'validUntil' => 0];
+			return ['image' => $settings['guestImage'], 'validFor' => 0];
 		}
 		if ($images === [] || count($images) === 1) {
-			return ['image' => $images[0] ?? null, 'validUntil' => 0];
+			return ['image' => $images[0] ?? null, 'validFor' => 0];
 		}
 
-		return Rotation::at($images, $settings['interval'], $this->time->getTime(), $domain);
+		$now = $this->time->getTime();
+		$current = Rotation::at($images, $settings['interval'], $now, $domain);
+
+		// Not a point in time, the clock of the visitor may be wrong
+		return ['image' => $current['image'], 'validFor' => $current['validUntil'] - $now];
 	}
 }

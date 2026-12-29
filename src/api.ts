@@ -53,6 +53,13 @@ export async function deleteImage(id: string) {
 }
 
 /**
+ * @param enabled Whether to delete all data when the app is disabled or removed
+ */
+export async function saveDeleteData(enabled: boolean) {
+	await axios.put(url('delete-data'), { enabled })
+}
+
+/**
  * Import the wallpapers of Rotating Wallpapers
  */
 export async function importImages(): Promise<Image[]> {

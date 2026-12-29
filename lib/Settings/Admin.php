@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\ThemingDomain\Settings;
 
 use OCA\ThemingDomain\AppInfo\Application;
+use OCA\ThemingDomain\Service\DataCleaner;
 use OCA\ThemingDomain\Service\Domains;
 use OCA\ThemingDomain\Service\ImageLibrary;
 use OCA\ThemingDomain\Service\Importer;
@@ -30,20 +31,24 @@ class Admin implements ISettings {
 		private readonly ImageLibrary $library,
 		private readonly Importer $importer,
 		private readonly IAppManager $appManager,
+		private readonly DataCleaner $dataCleaner,
 	) {
 	}
 
 	#[\Override]
 	public function getForm(): TemplateResponse {
+		$maxUploadSize = (int)min(ImageLibrary::MAX_SIZE, Util::uploadLimit());
 		$this->initialState->provideInitialState('settings', [
 			'domains' => array_map(fn (string $domain): array => [
 				'domain' => $domain,
 				'theme' => $this->themeService->getSettings($domain),
-				'fileTheme' => $this->themeService->getFileSettings($domain),
+				'fileTheme' => $this->getFileTheme($domain),
 				'wallpapers' => $this->wallpaperService->getSettings($domain),
 			], $this->domains->getAll()),
 			'images' => array_map($this->library->withUrl(...), $this->library->getAll()),
-			'maxUploadSize' => (int)min(ImageLibrary::MAX_SIZE, Util::uploadLimit()),
+			'maxUploadSize' => $maxUploadSize,
+			'maxUploadSizeText' => Util::humanFileSize($maxUploadSize),
+			'deleteData' => $this->dataCleaner->isEnabled(),
 			'rotatingWallpapers' => [
 				'enabled' => $this->appManager->isEnabledForAnyone('rotatingwallpapers'),
 				'importable' => $this->importer->countNew(),
@@ -62,5 +67,24 @@ class Admin implements ISettings {
 	#[\Override]
 	public function getPriority(): int {
 		return 50;
+	}
+
+	/**
+	 * Get the parts of the configuration file that the page shows
+	 *
+	 * @return array{variables: array<string>, css: string, cssState: string}|null
+	 */
+	private function getFileTheme(string $domain): ?array {
+		$theme = $this->themeService->getFileSettings($domain);
+		if ($theme === null) {
+			return null;
+		}
+		$css = is_string($theme['css'] ?? null) ? $theme['css'] : '';
+
+		return [
+			'variables' => array_filter((array)($theme['variables'] ?? []), is_string(...)),
+			'css' => $css,
+			'cssState' => $css === '' ? 'ok' : $this->themeService->getCssFileState($css),
+		];
 	}
 }

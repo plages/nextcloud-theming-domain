@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\ThemingDomain\Controller;
 
+use OCA\ThemingDomain\Service\DataCleaner;
 use OCA\ThemingDomain\Service\ImageLibrary;
 use OCA\ThemingDomain\Service\Importer;
 use OCA\ThemingDomain\Service\ThemeService;
@@ -18,6 +19,7 @@ use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
+use OCP\IL10N;
 use OCP\IRequest;
 
 /**
@@ -32,6 +34,8 @@ class SettingsController extends OCSController {
 		private readonly WallpaperService $wallpaperService,
 		private readonly ImageLibrary $library,
 		private readonly Importer $importer,
+		private readonly DataCleaner $dataCleaner,
+		private readonly IL10N $l10n,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -102,7 +106,7 @@ class SettingsController extends OCSController {
 	public function uploadImage(): DataResponse {
 		$file = $this->request->getUploadedFile('image');
 		if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string)$file['tmp_name'])) {
-			return new DataResponse(['error' => 'The upload failed. The file may be larger than the upload limit of the server.'], Http::STATUS_BAD_REQUEST);
+			return new DataResponse(['error' => $this->l10n->t('The upload failed. The file may be larger than the upload limit of the server.')], Http::STATUS_BAD_REQUEST);
 		}
 
 		try {
@@ -141,5 +145,19 @@ class SettingsController extends OCSController {
 		$images = array_filter($this->library->getAll(), static fn (array $image): bool => in_array($image['id'], $ids, true));
 
 		return new DataResponse(array_values(array_map($this->library->withUrl(...), $images)));
+	}
+
+	/**
+	 * Choose what happens to the settings and wallpapers when this app is disabled or removed
+	 *
+	 * @param bool $enabled Whether to delete them
+	 * @return DataResponse<Http::STATUS_OK, list<empty>, array{}>
+	 *
+	 * 200: Choice saved
+	 */
+	#[ApiRoute(verb: 'PUT', url: '/api/v1/delete-data')]
+	public function setDeleteData(bool $enabled): DataResponse {
+		$this->dataCleaner->setEnabled($enabled);
+		return new DataResponse([]);
 	}
 }

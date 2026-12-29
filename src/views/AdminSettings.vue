@@ -11,6 +11,7 @@ import { t } from '@nextcloud/l10n'
 import { computed, ref } from 'vue'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
+import DataSettings from '../components/DataSettings.vue'
 import ThemeEditor from '../components/ThemeEditor.vue'
 import WallpaperLibrary from '../components/WallpaperLibrary.vue'
 import WallpaperSettings from '../components/WallpaperSettings.vue'
@@ -73,8 +74,11 @@ function onDeleted(id: string) {
 		<WallpaperLibrary
 			v-model:images="images"
 			:maxUploadSize="settings.maxUploadSize"
+			:maxUploadSizeText="settings.maxUploadSizeText"
 			:rotatingWallpapers="settings.rotatingWallpapers"
 			@deleted="onDeleted" />
+
+		<DataSettings :deleteData="settings.deleteData" />
 	</div>
 </template>
 

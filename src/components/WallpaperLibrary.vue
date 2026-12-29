@@ -6,7 +6,6 @@
 <script setup lang="ts">
 import type { Image, Settings } from '../types.ts'
 
-import { formatFileSize } from '@nextcloud/files'
 import { n, t } from '@nextcloud/l10n'
 import { ref } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -17,12 +16,16 @@ const images = defineModel<Image[]>('images', { required: true })
 
 const props = defineProps<{
 	maxUploadSize: number
+	maxUploadSizeText: string
 	rotatingWallpapers: Settings['rotatingWallpapers']
 }>()
 
 const emit = defineEmits<{
 	deleted: [id: string]
 }>()
+
+// Vue escapes the text already
+const plain = { escape: false }
 
 const input = ref<HTMLInputElement>()
 const busy = ref(false)
@@ -39,7 +42,7 @@ async function upload() {
 	errors.value = []
 	for (const file of files) {
 		if (file.size > props.maxUploadSize) {
-			errors.value.push(t('theming_domain', '{file} is larger than {size}.', { file: file.name, size: formatFileSize(props.maxUploadSize) }))
+			errors.value.push(t('theming_domain', '{file} is larger than {size}.', { file: file.name, size: props.maxUploadSizeText }, plain))
 			continue
 		}
 		try {
@@ -67,7 +70,7 @@ async function remove(image: Image) {
 		await deleteImage(image.id)
 		emit('deleted', image.id)
 	} catch {
-		errors.value = [t('theming_domain', 'Could not delete {name}.', { name: image.name })]
+		errors.value = [t('theming_domain', 'Could not delete {name}.', { name: image.name }, plain)]
 	}
 }
 
@@ -91,7 +94,7 @@ async function runImport() {
 	<section class="library">
 		<h3>{{ t('theming_domain', 'Wallpaper library') }}</h3>
 		<p class="hint">
-			{{ t('theming_domain', 'JPEG, PNG, WebP or GIF, up to {size} each. Everyone who knows the address of a wallpaper can open it, so do not use confidential images.', { size: formatFileSize(maxUploadSize) }) }}
+			{{ t('theming_domain', 'JPEG, PNG, WebP or GIF, up to {size} each. Everyone who knows the address of a wallpaper can open it, and photos keep details such as the place they were taken. Do not use confidential images.', { size: maxUploadSizeText }) }}
 		</p>
 
 		<NcNoteCard v-if="rotatingWallpapers.enabled" type="warning">
@@ -110,7 +113,9 @@ async function runImport() {
 				<span class="name" :title="image.name">{{ image.name }}</span>
 				<NcButton
 					:variant="confirming === image.id ? 'error' : 'tertiary'"
-					:aria-label="t('theming_domain', 'Delete {name}', { name: image.name })"
+					:aria-label="confirming === image.id
+						? t('theming_domain', 'Click again to delete {name}', { name: image.name }, plain)
+						: t('theming_domain', 'Delete {name}', { name: image.name }, plain)"
 					@click="remove(image)"
 					@blur="confirming = ''">
 					{{ confirming === image.id ? t('theming_domain', 'Click again to delete') : t('theming_domain', 'Delete') }}

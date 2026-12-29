@@ -19,7 +19,7 @@ export interface Domain {
 	domain: string
 	theme: Theme
 	/** The entry in theming.domain.config.php, if there is one */
-	fileTheme: { variables?: Record<string, unknown>, css?: unknown, [key: string]: unknown } | null
+	fileTheme: Theme & { cssState: 'ok' | 'old' | 'missing' } | null
 	wallpapers: Wallpapers
 }
 
@@ -33,6 +33,8 @@ export interface Settings {
 	domains: Domain[]
 	images: Image[]
 	maxUploadSize: number
+	maxUploadSizeText: string
+	deleteData: boolean
 	rotatingWallpapers: {
 		enabled: boolean
 		importable: number

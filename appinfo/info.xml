@@ -7,15 +7,25 @@
 	xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>theming_domain</id>
 	<name>Domain Theming</name>
-	<summary>Customizes the appearance of Nextcloud according to the trusted domain from which it is being accessed.</summary>
+	<summary>Colors, CSS and rotating wallpapers for each domain of your Nextcloud</summary>
 	<description><![CDATA[Customizes the appearance of Nextcloud according to the trusted domain from which it is being accessed.
 
-- Colors, CSS and rotating wallpapers per domain, on the settings page or in a config file.
-- Takes over the wallpapers of the Rotating Wallpapers app.]]></description>
-	<version>35.2.0</version>
-	<licence>agpl</licence>
+Use one Nextcloud with several domains, and give each its own look:
+
+- **Colors and CSS:** override the CSS variables of Nextcloud and add your own CSS.
+- **Rotating wallpapers:** upload wallpapers, choose which ones each domain shows and how often they change, from every 15 seconds to every day. Guests and the login page can have their own wallpaper.
+- **All other domains:** one set of defaults for every domain without its own settings.
+- **Settings page or file:** use *Administration settings → Theming*, or a configuration file that you can deploy.
+
+The app imports the wallpapers of the Rotating Wallpapers app, which it replaces. It does not send any data to other servers.]]></description>
+	<version>35.3.0</version>
+	<licence>AGPL-3.0-or-later</licence>
 	<author mail="mepstein@live.cl" homepage="https://github.com/mediabox-cl">Michael Epstein</author>
+	<author homepage="https://github.com/plages">plages</author>
 	<namespace>ThemingDomain</namespace>
+	<types>
+		<prevent_group_restriction/>
+	</types>
 	<documentation>
 		<admin>https://github.com/plages/nextcloud-theming-domain#readme</admin>
 	</documentation>
@@ -23,18 +33,25 @@
 	<website>https://github.com/plages/nextcloud-theming-domain</website>
 	<bugs>https://github.com/plages/nextcloud-theming-domain/issues</bugs>
 	<repository type="git">https://github.com/plages/nextcloud-theming-domain.git</repository>
-	<screenshot>https://raw.githubusercontent.com/plages/nextcloud-theming-domain/main/img/screenshots/nextcloud-01.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/plages/nextcloud-theming-domain/main/img/screenshots/settings.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/plages/nextcloud-theming-domain/main/img/screenshots/wallpapers.png</screenshot>
+	<screenshot>https://raw.githubusercontent.com/plages/nextcloud-theming-domain/main/img/screenshots/login.png</screenshot>
 	<dependencies>
 		<php min-version="8.2" max-version="8.5"/>
 		<nextcloud min-version="33" max-version="35"/>
 	</dependencies>
 	<repair-steps>
 		<post-migration>
+			<step>OCA\ThemingDomain\Migration\SplitSettings</step>
+			<step>OCA\ThemingDomain\Migration\ImportCssFiles</step>
 			<step>OCA\ThemingDomain\Migration\ImportRotatingWallpapers</step>
 		</post-migration>
 		<install>
 			<step>OCA\ThemingDomain\Migration\ImportRotatingWallpapers</step>
 		</install>
+		<uninstall>
+			<step>OCA\ThemingDomain\Migration\DeleteData</step>
+		</uninstall>
 	</repair-steps>
 	<settings>
 		<admin>OCA\ThemingDomain\Settings\Admin</admin>

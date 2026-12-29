@@ -38,7 +38,7 @@ class ImageLibraryTest extends TestCase {
 		$appData = $this->createStub(IAppData::class);
 		$appData->method('getFolder')->willReturn($folder);
 
-		$this->library = new ImageLibrary($appData, $this->appConfig(), $this->createStub(IURLGenerator::class));
+		$this->library = new ImageLibrary($appData, $this->store(), $this->createStub(IURLGenerator::class), $this->l10n());
 		$this->dir = sys_get_temp_dir() . '/theming_domain_test_' . bin2hex(random_bytes(4));
 		mkdir($this->dir);
 	}
@@ -83,6 +83,10 @@ class ImageLibraryTest extends TestCase {
 		$this->assertSame([], $this->files);
 	}
 
+	public function testNamesAreValidUtf8(): void {
+		$this->assertSame('a?', $this->library->add($this->image('png'), "a\xff")['name']);
+	}
+
 	public static function invalidFiles(): array {
 		return [
 			'svg' => ['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
@@ -109,6 +113,7 @@ class ImageLibraryTest extends TestCase {
 			['a.svg', false],
 			['a.jpg/b', false],
 			['.jpg', false],
+			["a.jpg\n", false],
 		];
 	}
 
