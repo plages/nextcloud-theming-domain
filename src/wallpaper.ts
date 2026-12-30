@@ -14,10 +14,9 @@ interface State {
 const { imageUrl, validFor, stateUrl } = loadState<State & { stateUrl: string }>('theming_domain', 'wallpaper')
 
 // Two layers behind the page, the new image fades in on top of the old one
-const layers = [0, 1].map((index) => {
+const layers = [0, 1].map(() => {
 	const layer = document.createElement('div')
 	layer.className = 'theming-domain-wallpaper'
-	layer.style.opacity = index === 0 ? '1' : '0'
 	document.body.prepend(layer)
 	return layer
 })
@@ -25,10 +24,9 @@ const style = document.createElement('style')
 style.textContent = `.theming-domain-wallpaper {
 	position: fixed;
 	inset: 0;
-	z-index: -1;
+	z-index: -2;
 	pointer-events: none;
 	background: var(--color-background-plain) center / cover no-repeat;
-	transition: opacity 1s ease-in-out;
 }`
 document.head.append(style)
 
@@ -42,6 +40,7 @@ let expires = getExpiry(validFor)
 let timer: number | undefined
 
 layers[0]!.style.backgroundImage = `url("${imageUrl}")`
+layers[0]!.style.zIndex = '-1'
 
 /**
  * Get the time to ask for the next wallpaper, on the clock of this device
@@ -65,8 +64,10 @@ function show(url: string | null) {
 	const fade = () => {
 		const next = layers[1 - front]!
 		next.style.backgroundImage = url === null ? 'var(--image-background)' : `url("${url}")`
-		next.style.opacity = '1'
-		layers[front]!.style.opacity = '0'
+		// The old image stays below at full opacity, so nothing shines through
+		layers[front]!.style.zIndex = '-2'
+		next.style.zIndex = '-1'
+		next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1000, easing: 'ease-in-out' })
 		front = 1 - front
 		current = url
 	}
@@ -117,6 +118,6 @@ document.addEventListener('visibilitychange', () => {
 	}
 })
 
-// The page and its background are already there, so the body background is no longer needed
-document.body.style.setProperty('background-image', 'none', 'important')
+// The layers replace the background of the body. On the login page it would cover them, also its color.
+document.body.style.setProperty('background', 'none', 'important')
 schedule()

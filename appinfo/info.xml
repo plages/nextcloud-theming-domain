@@ -18,7 +18,7 @@ Use one Nextcloud with several domains, and give each its own look:
 - **Settings page or file:** use *Administration settings → Theming*, or a configuration file that you can deploy.
 
 The app imports the wallpapers of the Rotating Wallpapers app, which it replaces. It does not send any data to other servers.]]></description>
-	<version>35.3.0</version>
+	<version>35.3.1</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author mail="mepstein@live.cl" homepage="https://github.com/mediabox-cl">Michael Epstein</author>
 	<author homepage="https://github.com/plages">plages</author>

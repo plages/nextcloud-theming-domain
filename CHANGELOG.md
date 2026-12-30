@@ -8,6 +8,13 @@ All notable changes to this app are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 35.3.1 - 2026-12-30
+
+### Fixed
+
+- Rotating wallpapers no longer disappear from the login page and other guest pages after a moment.
+- The background no longer shines through while one wallpaper fades to the next.
+
 ## 35.3.0 - 2026-12-29
 
 ### Added

@@ -3,5 +3,5 @@ SPDX-FileCopyrightText: Domain Theming contributors
 
 This file is generated from multiple sources. Included packages:
 - theming_domain
-	- version: 35.3.0
+	- version: 35.3.1
 	- license: AGPL-3.0-or-later
